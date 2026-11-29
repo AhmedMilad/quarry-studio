@@ -393,8 +393,11 @@ export function DataTable(props: Props): JSX.Element {
             <span
               className="fk-link"
               title={`Open the referenced row in ${fk.target}`}
-              // let the click reach the cell too, so following the link also selects the cell
-              onClick={() => fk.open(row)}
+              onMouseDown={(e) => e.stopPropagation()} // don't start a range drag
+              onClick={(e) => {
+                e.stopPropagation()
+                fk.open(row)
+              }}
               onDoubleClick={(e) => e.stopPropagation()}
             >
               {renderValue(v)}
