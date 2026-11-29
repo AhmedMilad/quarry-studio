@@ -511,7 +511,12 @@ export function DataTable(props: Props): JSX.Element {
               ]
             : []
           const v = row[key]
-          const values = rowValues(row, columns.length)
+          // which rows the row actions use: the ticked rows (if the clicked one is among them), else the rows a
+          // cell range spans, else this row
+          const ticked = props.selectedRows?.has(row.__id) ? rows.filter((r) => props.selectedRows!.has(r.__id)) : []
+          const target = ticked.length > 1 ? ticked : inRange && b && b.r2 > b.r1 ? rows.slice(b.r1, b.r2 + 1) : [row]
+          const n = target.length
+          const targetValues = target.map((r) => rowValues(r, columns.length))
           const items: MenuItem[] = [
             ...rangeItems,
             ...(key.startsWith('c') && !inRange
@@ -526,31 +531,29 @@ export function DataTable(props: Props): JSX.Element {
                 ]
               : []),
             {
-              label: 'Copy row (TSV)',
+              label: n > 1 ? `Copy ${n} rows (TSV)` : 'Copy row (TSV)',
               icon: <Copy size={14} />,
-              onClick: () => copy(formatTsv(null, [values]), 'Row copied')
+              onClick: () => copy(formatTsv(null, targetValues), n > 1 ? `${n} rows copied` : 'Row copied')
             },
             {
-              label: 'Copy row as JSON',
+              label: n > 1 ? `Copy ${n} rows as JSON` : 'Copy row as JSON',
               icon: <Braces size={14} />,
-              onClick: () =>
-                copy(JSON.stringify(Object.fromEntries(columns.map((c, i) => [c.name, values[i]])), null, 2), 'Row copied')
+              onClick: () => {
+                const objects = targetValues.map((vals) => Object.fromEntries(columns.map((c, i) => [c.name, vals[i]])))
+                // one row stays a plain object; several become an array of objects
+                copy(JSON.stringify(n > 1 ? objects : objects[0], null, 2), n > 1 ? `${n} rows copied as JSON` : 'Row copied')
+              }
             },
             ...(props.insertTarget
               ? (() => {
                   const { table, dialect } = props.insertTarget
-                  // which rows: the ticked rows (if the clicked one is among them), else the rows a cell range spans, else this row
-                  const ticked = props.selectedRows?.has(row.__id) ? rows.filter((r) => props.selectedRows!.has(r.__id)) : []
-                  const target =
-                    ticked.length > 1 ? ticked : inRange && b && b.r2 > b.r1 ? rows.slice(b.r1, b.r2 + 1) : [row]
-                  const n = target.length
                   return [
                     {
                       label: n > 1 ? `Copy ${n} rows as INSERT` : 'Copy row as INSERT',
                       icon: <FileCode2 size={14} />,
                       onClick: () =>
                         copy(
-                          insertStatements(table, columns.map((c) => c.name), target.map((r) => rowValues(r, columns.length)), dialect),
+                          insertStatements(table, columns.map((c) => c.name), targetValues, dialect),
                           n > 1 ? `${n} INSERT statements copied` : 'INSERT statement copied'
                         )
                     }
