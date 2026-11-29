@@ -34,7 +34,23 @@ export interface TableTabState {
   filterRequest?: { filters: FilterCondition[]; seq: number }
 }
 
-export type Tab = QueryTabState | TableTabState
+export interface ErTabState {
+  id: string
+  kind: 'er'
+  title: string
+  /** table to centre on and highlight (with its neighbours) */
+  focus?: string
+  /** bumped to re-centre on `focus` in an already-open diagram */
+  focusSeq?: number
+}
+
+export interface DiffTabState {
+  id: string
+  kind: 'diff'
+  title: string
+}
+
+export type Tab = QueryTabState | TableTabState | ErTabState | DiffTabState
 
 export interface SessionState {
   info: SessionInfo
@@ -95,6 +111,9 @@ interface AppState {
   sidebarWidth: number
   historyVersion: number
   savedVersion: number
+  /** the table the CSV import dialog is open for */
+  csvImport: { sid: string; table: TableRef } | null
+  historySearch: boolean
 
   init(): Promise<void>
   loadConnections(): Promise<void>
@@ -130,6 +149,11 @@ interface AppState {
   setSidebarWidth(w: number): void
   bumpHistory(): void
   bumpSaved(): void
+  /** ER diagram of the current database / schema (one per connection), optionally centred on a table */
+  openErTab(sid: string, focus?: string): void
+  openDiffTab(sid: string): void
+  setCsvImport(v: { sid: string; table: TableRef } | null): void
+  setHistorySearch(open: boolean): void
 }
 
 /**
@@ -193,6 +217,8 @@ export const useApp = create<AppState>((set, get) => {
     prompt: null,
     sidebarWidth: 280,
     historyVersion: 0,
+    csvImport: null,
+    historySearch: false,
     savedVersion: 0,
 
     async init() {
@@ -415,6 +441,36 @@ export const useApp = create<AppState>((set, get) => {
 
     bumpSaved() {
       set((st) => ({ savedVersion: st.savedVersion + 1 }))
+    },
+
+    openErTab(sid, focus) {
+      const s = get().sessions[sid]
+      if (!s) return
+      const existing = s.tabs.find((t) => t.kind === 'er') as ErTabState | undefined
+      if (existing) {
+        const patch: Partial<ErTabState> = focus ? { focus, focusSeq: Date.now() } : {}
+        patchSession(sid, { activeTabId: existing.id, tabs: s.tabs.map((t) => (t.id === existing.id ? { ...existing, ...patch } : t)) })
+        return
+      }
+      const tab: ErTabState = { id: newTabId(), kind: 'er', title: 'ER diagram', focus, focusSeq: focus ? Date.now() : undefined }
+      patchSession(sid, { tabs: [...s.tabs, tab], activeTabId: tab.id })
+    },
+
+    openDiffTab(sid) {
+      const s = get().sessions[sid]
+      if (!s) return
+      const existing = s.tabs.find((t) => t.kind === 'diff')
+      if (existing) return get().setActiveTab(sid, existing.id)
+      const tab: DiffTabState = { id: newTabId(), kind: 'diff', title: 'Schema diff' }
+      patchSession(sid, { tabs: [...s.tabs, tab], activeTabId: tab.id })
+    },
+
+    setCsvImport(v) {
+      set({ csvImport: v })
+    },
+
+    setHistorySearch(open) {
+      set({ historySearch: open })
     }
   }
 })

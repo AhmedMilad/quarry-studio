@@ -16,7 +16,8 @@ import {
   Trash2,
   Undo2,
   X,
-  FileSpreadsheet
+  FileSpreadsheet,
+  FileUp
 } from 'lucide-react'
 import type {
   CellValue,
@@ -714,6 +715,11 @@ function TableData({ sid, tab }: { sid: string; tab: TableTabState }): JSX.Eleme
               <Trash2 size={12} /> Delete{selected.size ? ` (${selected.size})` : ''}
             </button>
           </>
+        )}
+        {editable && (
+          <button className="btn sm" title="Import rows from a CSV file" onClick={() => useApp.getState().setCsvImport({ sid, table: tab.table })}>
+            <FileUp size={12} /> Import
+          </button>
         )}
         <button className="btn sm" onClick={exportMenu}>
           <Download size={12} /> Export

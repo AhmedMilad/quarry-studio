@@ -19,6 +19,13 @@ import type {
 } from '@shared/types'
 import { isActiveFilter } from '@shared/types'
 import { isReadOnlyStatement } from '@shared/sql'
+import type { SchemaSnapshot, TableSnapshot } from '@shared/schema'
+
+export interface ImportRequest {
+  table: TableRef
+  columns: string[]
+  rows: CellValue[][]
+}
 
 export interface ExecResult {
   columns: ResultColumn[]
@@ -216,6 +223,81 @@ export abstract class BaseDriver {
     })
     if (!parts.length) throw new Error('Cannot identify row: the table has no primary key')
     return parts.join(' AND ')
+  }
+
+  /** Every table's columns, indexes and foreign keys (for schema diff and ER diagrams) */
+  async schemaSnapshot(schema?: string): Promise<SchemaSnapshot> {
+    const tables = await this.listTables(schema)
+    const out: TableSnapshot[] = new Array(tables.length)
+    let next = 0
+    const worker = async (): Promise<void> => {
+      while (next < tables.length) {
+        const i = next++
+        const t = tables[i]
+        const ref = { name: t.name, schema: t.schema ?? schema }
+        const [columns, indexes, foreignKeys] = await Promise.all([
+          this.listColumns(ref),
+          t.type === 'table' ? this.listIndexes(ref).catch(() => []) : Promise.resolve([]),
+          t.type === 'table' ? this.listForeignKeys(ref).catch(() => []) : Promise.resolve([])
+        ])
+        out[i] = { name: t.name, schema: t.schema ?? schema, type: t.type, columns, indexes, foreignKeys }
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(4, tables.length) }, worker))
+    return { dialect: this.dialect, database: this.database, schema: schema ?? this.defaultSchema, tables: out }
+  }
+
+  /**
+   * Insert many rows in one transaction, as multi-row INSERTs sized to stay under each database's
+   * parameter limit. All or nothing: any failure rolls the whole import back.
+   */
+  async importRows(req: ImportRequest, onProgress?: (done: number) => void): Promise<number> {
+    if (this.config.readOnly) throw new Error('This connection is read-only.')
+    const { table, columns, rows } = req
+    if (!columns.length) throw new Error('Choose at least one column to import.')
+    const budget = this.dialect === 'mssql' ? 2000 : this.dialect === 'sqlite' ? 999 : 10000
+    const perBatch = Math.max(1, Math.min(this.dialect === 'mssql' ? 1000 : 2000, Math.floor(budget / columns.length)))
+    const target = this.qualified(table)
+    const colSql = columns.map((c) => this.quote(c)).join(', ')
+    const meta = this.dialect === 'mssql' || this.config.type === 'postgres' ? await this.listColumns(table) : []
+    const identity = meta.filter((c) => c.autoIncrement && columns.includes(c.name))
+    const intColumns = meta.filter((c) => columns.includes(c.name) && /^(integer|bigint|smallint|int[248]?)$/i.test(c.dataType)).map((c) => c.name)
+    await this.transaction(async (exec) => {
+      // SQL Server refuses explicit values for an identity column unless asked (and the setting outlives a rollback)
+      const identityInsert = this.dialect === 'mssql' && identity.length > 0
+      if (identityInsert) await exec(`SET IDENTITY_INSERT ${target} ON`)
+      try {
+        for (let start = 0; start < rows.length; start += perBatch) {
+          const batch = rows.slice(start, start + perBatch)
+          const params: CellValue[] = []
+          const tuples = batch.map((r, k) => {
+            if (r.length !== columns.length) throw new Error(`Row ${start + k + 1}: expected ${columns.length} values, got ${r.length}`)
+            return '(' + r.map((v) => (params.push(v), this.placeholder(params.length))).join(', ') + ')'
+          })
+          try {
+            await exec(`INSERT INTO ${target} (${colSql}) VALUES ${tuples.join(', ')}`, params)
+          } catch (e) {
+            const where = batch.length === 1 ? `row ${start + 1}` : `rows ${start + 1}–${start + batch.length}`
+            throw new Error(`Import failed at ${where}: ${(e as Error).message}`)
+          }
+          onProgress?.(Math.min(rows.length, start + batch.length))
+        }
+      } finally {
+        if (identityInsert) await exec(`SET IDENTITY_INSERT ${target} OFF`).catch(() => undefined)
+      }
+      // explicit ids don't advance a PostgreSQL sequence (serial or identity): move it past the highest id so
+      // new rows don't collide. Columns without a sequence are skipped by the WHERE.
+      if (this.config.type === 'postgres') {
+        const regclass = table.schema ? `${this.quote(table.schema)}.${this.quote(table.name)}` : this.quote(table.name)
+        for (const c of intColumns) {
+          await exec(
+            `SELECT setval(pg_get_serial_sequence($1, $2), COALESCE((SELECT MAX(${this.quote(c)}) FROM ${target}), 0) + 1, false) WHERE pg_get_serial_sequence($1, $2) IS NOT NULL`,
+            [regclass, c]
+          )
+        }
+      }
+    })
+    return rows.length
   }
 
   async dropTable(t: TableRef, kind: 'table' | 'view'): Promise<void> {

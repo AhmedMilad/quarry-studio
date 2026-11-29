@@ -22,10 +22,14 @@ import {
   Table2,
   Trash2,
   X,
-  FileSpreadsheet
+  FileSpreadsheet,
+  FileUp,
+  GitCompareArrows,
+  Network
 } from 'lucide-react'
 import type { ColumnInfo, ExportFormat, HistoryEntry, SavedQuery, TableInfo } from '@shared/types'
 import { api } from '../api'
+import { searchHistory } from '@shared/history'
 import { useApp, type SessionState } from '../store'
 
 type Panel = 'entities' | 'saved' | 'history'
@@ -75,6 +79,12 @@ function SidebarHeader({ sid, s }: { sid: string; s: SessionState }): JSX.Elemen
         </span>
         <button className="icon-btn" title="Refresh the table list (Ctrl+Shift+R)" onClick={() => refresh(sid)}>
           <RefreshCw size={14} className={s.loading ? 'spin' : ''} />
+        </button>
+        <button className="icon-btn" title="ER diagram" onClick={() => useApp.getState().openErTab(sid)}>
+          <Network size={14} />
+        </button>
+        <button className="icon-btn" title="Schema diff" onClick={() => useApp.getState().openDiffTab(sid)}>
+          <GitCompareArrows size={14} />
         </button>
         <button className="icon-btn" title="Disconnect" onClick={() => disconnect(sid)}>
           <Plug size={14} />
@@ -242,6 +252,7 @@ const TableNode = memo(function TableNode({ sid, t }: { sid: string; t: TableInf
         onClick: () => openTableTab(sid, t, 'data', true)
       },
       { label: 'View structure', icon: <Columns3 size={14} />, onClick: () => openTableTab(sid, t, 'structure') },
+      { label: 'Show in ER diagram', icon: <Network size={14} />, onClick: () => useApp.getState().openErTab(sid, t.name) },
       { label: 'New query: SELECT', icon: <FileCode2 size={14} />, onClick: () => openQueryTab(sid, sel) },
       {
         label: 'Copy name',
@@ -261,6 +272,9 @@ const TableNode = memo(function TableNode({ sid, t }: { sid: string; t: TableInf
         }
       },
       { separator: true },
+      ...(t.type === 'table'
+        ? [{ label: 'Import CSV…', icon: <FileUp size={14} />, disabled: readOnly, onClick: () => useApp.getState().setCsvImport({ sid, table: { name: t.name, schema: t.schema } }) }]
+        : []),
       { label: 'Export as CSV', icon: <Download size={14} />, onClick: () => exportAs('csv') },
       { label: 'Export as JSON', icon: <Download size={14} />, onClick: () => exportAs('json') },
       { label: 'Export as SQL inserts', icon: <Download size={14} />, onClick: () => exportAs('sql') },
@@ -446,12 +460,21 @@ function HistoryList({ sid }: { sid: string }): JSX.Element {
     api.listHistory().then(setItems)
   }, [version])
 
-  const shown = items.filter((x) => !filter || x.sql.toLowerCase().includes(filter.toLowerCase())).slice(0, 300)
+  const shown = useMemo(() => searchHistory(items, filter, { limit: 300 }), [items, filter])
 
   return (
     <>
       <div style={{ padding: '8px 10px 6px', display: 'flex', gap: 6 }}>
-        <input className="q-input sm" placeholder="Search history" value={filter} onChange={(e) => setFilter(e.target.value)} />
+        <input
+          className="q-input sm"
+          placeholder="Search history (db: conn: is:failed)"
+          title="Words match anywhere in the SQL, in any order. db:name, conn:name and is:failed narrow it down. Ctrl+Shift+H opens the full search."
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+        />
+        <button className="icon-btn" title="Search history (Ctrl+Shift+H)" onClick={() => useApp.getState().setHistorySearch(true)}>
+          <Search size={14} />
+        </button>
         <button
           className="icon-btn"
           title="Clear history"

@@ -6,6 +6,8 @@ import { Workspace } from './components/Workspace'
 import { ContextMenu, PromptModal, Toasts } from './components/Overlays'
 import { SettingsModal } from './components/SettingsModal'
 import { Palette } from './components/Palette'
+import { CsvImportModal } from './components/CsvImportModal'
+import { HistorySearch } from './components/HistorySearch'
 
 export default function App(): JSX.Element {
   const init = useApp((s) => s.init)
@@ -15,6 +17,8 @@ export default function App(): JSX.Element {
   const [settingsOpen, setSettingsOpen] = useState(false)
   // which palette is open: Ctrl+P (tables, connections…) or Ctrl+Shift+P (databases)
   const [palette, setPalette] = useState<'default' | 'databases' | null>(null)
+  const csvImport = useApp((s) => s.csvImport)
+  const historySearch = useApp((s) => s.historySearch)
 
   useEffect(() => {
     init()
@@ -35,6 +39,20 @@ export default function App(): JSX.Element {
         const want = e.shiftKey ? 'databases' : 'default'
         setPalette((p) => (p === want ? null : want))
         return
+      }
+      // Ctrl+Shift+H: search query history (same key again closes it)
+      if (mod && e.shiftKey && !e.altKey && e.code === 'KeyH') {
+        if (st.historySearch) {
+          handled()
+          st.setHistorySearch(false)
+          return
+        }
+        if (!st.prompt && !document.querySelector('.modal-backdrop')) {
+          handled()
+          setPalette(null)
+          st.setHistorySearch(true)
+          return
+        }
       }
       if (st.prompt || document.querySelector('.modal-backdrop')) return
       // Ctrl+N: new connection form
@@ -88,6 +106,8 @@ export default function App(): JSX.Element {
       <PromptModal />
       {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} />}
       {palette && <Palette key={palette} mode={palette} onClose={() => setPalette(null)} />}
+      {historySearch && <HistorySearch onClose={() => useApp.getState().setHistorySearch(false)} />}
+      {csvImport && <CsvImportModal key={`${csvImport.sid}:${csvImport.table.schema}.${csvImport.table.name}`} sid={csvImport.sid} table={csvImport.table} onClose={() => useApp.getState().setCsvImport(null)} />}
     </div>
   )
 }

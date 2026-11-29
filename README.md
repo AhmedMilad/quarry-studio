@@ -83,6 +83,32 @@ Delete confirmations are red and update confirmations are light blue. **Cancel**
 - You can open the same table in several tabs. `Ctrl+Shift+T` reopens a closed tab.
 - The **Structure** view shows columns, indexes, foreign keys and the DDL.
 
+### Import CSV
+
+Right-click a table → **Import CSV…** (or the **Import** button under the grid). The delimiter is detected (comma, semicolon, tab or pipe) and CSV columns are matched to table columns by header name, ignoring case and spacing (`First Name` → `first_name`). Change any mapping, or skip a column to keep its default. A preview shows exactly what will be inserted, including which fields become NULL (empty fields and/or a text such as `NULL`). Required columns that aren't mapped are flagged.
+
+Rows are inserted in **one transaction**, batched to each database's parameter limit: if any row fails, nothing is imported and the error says which rows. Explicit values for an auto-increment column work too (SQL Server's `IDENTITY_INSERT` is handled, and PostgreSQL sequences are moved past the imported ids).
+
+### ER diagrams
+
+The **ER diagram** button in the sidebar header draws the current database or schema: every table with its columns, primary keys and foreign keys, and an arrow for each relationship. Related tables are laid out in layers; tables without relationships are packed underneath.
+
+- Drag to pan, scroll to zoom, drag a table to move it, click a table's title to open it.
+- **Find a table** dims the rest (Enter zooms to the matches). Hovering a table highlights its relationships.
+- **Keys only** hides the other columns, for big schemas.
+- Right-click a table → **Show in ER diagram** to see just that table and the tables it's connected to.
+- Export as **SVG** or **PNG**.
+
+### Schema diff
+
+The **Schema diff** button compares two databases or schemas: on the same server, on different connections, or on different servers. It compares tables, columns (type, nullability, default, auto-increment), indexes (by their columns, so different index names don't count), foreign keys (by what they reference and their actions) and primary keys.
+
+When both sides are the same type of database, **Open migration SQL** writes a script that changes the target to match the source, in the right order (foreign keys last). Anything that would lose data, such as dropping a table or column, is written **commented out**, so running the script as-is never deletes anything. Things a database can't do in place, like altering a column in SQLite, are explained in comments.
+
+### Query history
+
+Every query you run is kept, with its connection, database, duration and any error. `Ctrl+Shift+H` searches it: words match anywhere in the SQL, in any order, and `db:name`, `conn:name` and `is:failed` narrow it down. Repeated runs show once. `Enter` inserts the query into the current editor, `Ctrl+Enter` opens it in a new tab, `Shift+Enter` copies it. `Tab` switches between this connection and all of them. The History panel in the sidebar uses the same search.
+
 ### Export
 
 Export query results or whole tables (with your filters applied) as **CSV, JSON, SQL `INSERT`s, Markdown or Excel (.xlsx)**, to a file or the clipboard. Excel files get a bold frozen header, autofilter and sized columns. Numbers and dates are typed correctly, and leading zeros are kept.
@@ -137,6 +163,7 @@ Building it yourself (see [Build from source](#build-from-source)) also gives yo
 | `Ctrl+S` | Save the query in a query tab; apply pending changes in a table tab |
 | `Ctrl+Shift+I` / `Ctrl+Shift+F` | Format SQL |
 | `F5` / `Ctrl+R` | Refresh table data |
+| `Ctrl+Shift+H` | Search query history (`db:` `conn:` `is:failed` filters; Enter inserts, Ctrl+Enter opens in a new tab, Tab: this / all connections) |
 | `Ctrl+Shift+R` | Refresh the sidebar's table list (also: the ↻ button on the Tables header, or right-click the list) |
 | `Ctrl+F` | Table tab: jump to the filter (query tab: find in the editor) |
 | `Esc` | Table tab, one step per press: leave the filter → discard unapplied edits → clear an active filter → deselect rows |
@@ -189,8 +216,8 @@ pnpm dev            # run with hot reload
 
 `pnpm test` runs [Vitest](https://vitest.dev) through Electron's Node, because the SQLite driver is compiled for Electron.
 
-- `tests/unit/`: the SQL splitter and read-only check, the UPDATE/DELETE analysis, exports and Copy as INSERT, and filters.
-- `tests/db/`: every driver against a real database. One set of checks covers browsing, foreign keys, filters, paging, applied edits and Copy as INSERT. Another compares each confirmation-dialog prediction with what really happens when the statement runs.
+- `tests/unit/`: the SQL splitter and read-only check, the UPDATE/DELETE analysis, exports and Copy as INSERT, filters, CSV parsing and column mapping, history search, and schema diff / migration SQL.
+- `tests/db/`: every driver against a real database. One set of checks covers browsing, foreign keys, filters, paging, applied edits and Copy as INSERT. Another compares each confirmation-dialog prediction with what really happens when the statement runs. CSV import is checked across batches, with rollback on a bad row and with auto-increment columns. Schema diff is checked end to end: generate a migration, run it, and diff again.
 
 SQLite always runs. To include the servers, point these at **throwaway** databases. The tests create and drop their own `qs_` tables.
 
@@ -209,15 +236,19 @@ src/
 │   ├── index.ts          window, menu, IPC handlers, sessions, export, destructive-query checks
 │   ├── drivers/          one driver per database family, all extending BaseDriver
 │   ├── destructive-check.ts  runs the read-only queries behind the UPDATE/DELETE confirmation
+│   ├── csv-import.ts     reads CSV files for the import dialog and feeds the driver's bulk insert
 │   ├── tunnel.ts         SSH tunnels (ssh2)
 │   ├── store.ts          saved connections, queries, history, settings (JSON + safeStorage)
 │   └── xlsx.ts           Excel export (ExcelJS)
-├── preload/              contextBridge: exposes a single `invoke` to the renderer
+├── preload/              contextBridge: exposes `invoke`, plus progress events (CSV import) to the renderer
 ├── shared/               code used by both sides
 │   ├── types.ts          shared types
 │   ├── sql.ts            statement splitter, read-only detection
 │   ├── destructive.ts    parses UPDATE/DELETE/TRUNCATE/DROP for the confirmation dialog
-│   └── export.ts         CSV / JSON / SQL / Markdown / TSV formatters
+│   ├── export.ts         CSV / JSON / SQL / Markdown / TSV formatters
+│   ├── csv.ts            CSV parser, delimiter detection, header → column matching
+│   ├── schema.ts         schema snapshots, diff, migration SQL
+│   └── history.ts        query history search
 └── renderer/src/         React UI
     ├── App.tsx           app-wide shortcuts and layout
     ├── store.ts          Zustand store: sessions, tabs, closed-tab history, toasts
@@ -226,8 +257,8 @@ src/
     └── components/       Rail, Sidebar, Workspace, QueryTab, TableTab, DataTable, …
         └── table/        FilterBar, TableStructure, useForeignKeyLinks (pieces of the table tab)
 tests/
-├── unit/                 splitter, read-only check, UPDATE/DELETE analysis, exports, filters
-├── db/                   driver contract + confirmation-dialog predictions vs. reality
+├── unit/                 splitter, read-only check, UPDATE/DELETE analysis, exports, filters, CSV, history, schema diff
+├── db/                   driver contract, confirmation-dialog predictions vs. reality, CSV import, migration round trip
 └── helpers/              database targets and the shared fixture
 ```
 

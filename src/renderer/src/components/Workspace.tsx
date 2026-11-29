@@ -1,7 +1,9 @@
 import { useEffect } from 'react'
-import { Columns3, Database, FileCode2, Lock, Plus, Server, Table2, X } from 'lucide-react'
+import { Columns3, Database, FileCode2, GitCompareArrows, Lock, Network, Plus, Server, Table2, X } from 'lucide-react'
 import { DB_TYPES } from '@shared/types'
 import { setCompletion } from '../monaco'
+import { ErTab } from './ErTab'
+import { DiffTab } from './DiffTab'
 import { isTypingTarget, runTabCommand } from '../commands'
 import { useApp, type SessionState } from '../store'
 import { Sidebar } from './Sidebar'
@@ -187,6 +189,10 @@ export function Workspace({ sid, visible }: { sid: string; visible: boolean }): 
               >
                 {t.kind === 'query' ? (
                   <FileCode2 size={13} color="var(--info)" />
+                ) : t.kind === 'er' ? (
+                  <Network size={13} color="var(--success)" />
+                ) : t.kind === 'diff' ? (
+                  <GitCompareArrows size={13} color="var(--success)" />
                 ) : t.view === 'structure' ? (
                   <Columns3 size={13} color="var(--accent)" />
                 ) : (
@@ -216,6 +222,10 @@ export function Workspace({ sid, visible }: { sid: string; visible: boolean }): 
           <div key={t.id} className={`tab-content${t.id === s.activeTabId ? '' : ' hidden'}`}>
             {t.kind === 'query' ? (
               <QueryTab sid={sid} tab={t} active={visible && t.id === s.activeTabId} />
+            ) : t.kind === 'er' ? (
+              <ErTab sid={sid} tab={t} active={visible && t.id === s.activeTabId} />
+            ) : t.kind === 'diff' ? (
+              <DiffTab sid={sid} tab={t} />
             ) : (
               <TableTab sid={sid} tab={t} />
             )}
@@ -249,6 +259,7 @@ export function Workspace({ sid, visible }: { sid: string; visible: boolean }): 
             </div>
             <div>
               <span className="kbd">Ctrl+] / Ctrl+[</span> <span>Next / previous page</span>
+              <span className="kbd">Ctrl+Shift+H</span> <span>Search query history</span>
               <span className="kbd">Ctrl+N</span> <span>New connection</span>
               <span className="kbd">Ctrl+Q</span> <span>Quit Quarry Studio</span>
               <span className="kbd">Ctrl+A</span> <span>Select all rows (Ctrl+C copies them)</span>

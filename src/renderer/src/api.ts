@@ -20,6 +20,27 @@ import type {
   TableInfo,
   TableRef
 } from '@shared/types'
+import type { SchemaSnapshot } from '@shared/schema'
+import type { CsvDelimiter } from '@shared/csv'
+
+export interface CsvPreview {
+  path: string
+  name: string
+  size: number
+  delimiter: CsvDelimiter
+  rows: string[][]
+  total: number
+  width: number
+}
+
+export interface CsvImportOptions {
+  path: string
+  delimiter: CsvDelimiter
+  header: boolean
+  mapping: { column: string; csvIndex: number }[]
+  emptyAsNull: boolean
+  nullText: string
+}
 
 async function call<T>(channel: string, ...args: unknown[]): Promise<T> {
   const r = await window.bridge.invoke(channel, ...args)
@@ -67,6 +88,14 @@ export const api = {
   }) => call<string | null>('export:rows', p),
   exportTable: (id: string, t: TableRef, format: ExportFormat, opts: Pick<SelectOptions, 'where' | 'filters' | 'filterJoin' | 'orderBy'>) =>
     call<string | null>('export:table', id, t, format, opts),
+
+  schemaSnapshot: (id: string, o: { database?: string; schema?: string } = {}) => call<SchemaSnapshot>('db:schemaSnapshot', id, o),
+  listSchemasIn: (id: string, database?: string) => call<string[]>('db:listSchemasIn', id, database),
+  previewCsv: (path: string, delimiter?: CsvDelimiter) => call<CsvPreview>('csv:preview', path, delimiter),
+  importCsv: (id: string, t: TableRef, o: CsvImportOptions) => call<number>('db:importCsv', id, t, o),
+  saveFileContent: (o: { defaultName: string; ext: string; label: string; data: string; encoding?: 'utf8' | 'base64' }) =>
+    call<string | null>('file:save', o),
+  onProgress: <T,>(channel: 'import', cb: (p: T) => void) => window.bridge.on(`progress:${channel}`, (p) => cb(p as T)),
 
   listHistory: () => call<HistoryEntry[]>('history:list'),
   clearHistory: () => call<void>('history:clear'),

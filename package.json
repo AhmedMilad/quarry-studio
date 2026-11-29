@@ -61,6 +61,7 @@
     "npmRebuild": false
   },
   "dependencies": {
+    "@dagrejs/dagre": "1.1.4",
     "better-sqlite3": "11.10.0",
     "exceljs": "4.4.0",
     "mssql": "^11.0.2",

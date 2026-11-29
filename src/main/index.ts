@@ -14,6 +14,8 @@ import type {
 } from '@shared/types'
 import { formatRows } from '@shared/export'
 import { checkDestructive } from './destructive-check'
+import { importCsv, previewCsv, type CsvImportOptions } from './csv-import'
+import type { CsvDelimiter } from '@shared/csv'
 import { buildXlsx, XLSX_ROW_LIMIT } from './xlsx'
 import { createDriver, type BaseDriver } from './drivers'
 import { openTunnel, type Tunnel } from './tunnel'
@@ -222,6 +224,35 @@ function registerIpc(): void {
     }
   })
   handle('db:cancel', (id: string, queryId: string) => getSession(id).driver.cancel(queryId))
+  // schema diff / ER diagrams. Another database on the same server gets its own short-lived connection.
+  const withDatabase = async <T,>(id: string, database: string | undefined, fn: (d: BaseDriver) => Promise<T>): Promise<T> => {
+    const s = getSession(id)
+    if (!database || database === s.driver.database || s.config.type === 'sqlite') return fn(s.driver)
+    const { driver, tunnel } = await openDriver(s.config, database)
+    try {
+      return await fn(driver)
+    } finally {
+      await driver.disconnect().catch(() => undefined)
+      tunnel?.close()
+    }
+  }
+  handle('db:schemaSnapshot', (id: string, o: { database?: string; schema?: string }) =>
+    withDatabase(id, o?.database, (d) => d.schemaSnapshot(o?.schema || undefined))
+  )
+  handle('db:listSchemasIn', (id: string, database?: string) => withDatabase(id, database, (d) => d.listSchemas()))
+
+  // CSV import
+  handle('csv:preview', (path: string, delimiter?: CsvDelimiter) => previewCsv(path, delimiter))
+  handle('db:importCsv', (id: string, t: TableRef, opts: CsvImportOptions) => {
+    let last = 0
+    return importCsv(getSession(id).driver, t, opts, (done, total) => {
+      const now = Date.now()
+      if (now - last < 100 && done < total) return
+      last = now
+      win?.webContents.send('progress:import', { done, total })
+    })
+  })
+
   handle('db:checkDestructive', (id: string, sql: string) => checkDestructive(getSession(id).driver, sql))
   handle('db:select', (id: string, t: TableRef, opts: SelectOptions) => getSession(id).driver.select(t, opts))
   handle('db:applyChanges', (id: string, c: RowChanges) => getSession(id).driver.applyChanges(c))
@@ -266,6 +297,13 @@ function registerIpc(): void {
   handle('dialog:saveFile', async (opts: { title?: string; defaultPath?: string; filters?: Electron.FileFilter[] }) => {
     const r = await dialog.showSaveDialog(win!, { title: opts?.title, defaultPath: opts?.defaultPath, filters: opts?.filters })
     return r.canceled ? null : r.filePath
+  })
+  // save generated content (e.g. an ER diagram as SVG / PNG) wherever the user picks
+  handle('file:save', async (o: { defaultName: string; ext: string; label: string; data: string; encoding?: 'utf8' | 'base64' }) => {
+    const r = await dialog.showSaveDialog(win!, { defaultPath: `${o.defaultName}.${o.ext}`, filters: [{ name: o.label, extensions: [o.ext] }] })
+    if (r.canceled || !r.filePath) return null
+    await writeFile(r.filePath, o.encoding === 'base64' ? Buffer.from(o.data, 'base64') : o.data)
+    return r.filePath
   })
   handle('dialog:confirm', async (opts: { message: string; detail?: string; okLabel?: string }) => {
     const r = await dialog.showMessageBox(win!, {
