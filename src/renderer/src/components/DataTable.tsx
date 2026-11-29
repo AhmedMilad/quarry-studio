@@ -305,6 +305,16 @@ export function DataTable(props: Props): JSX.Element {
       e.preventDefault()
       e.stopPropagation()
       fillRange(null)
+    } else if (e.code === 'Space' && e.shiftKey && !mod && !e.altKey && b && b.r1 !== b.r2 && props.selectedRows && props.onSelectedRowsChange) {
+      // Shift+Space over a multi-row range ticks every row it spans (or unticks them if all are ticked);
+      // the grid's own handler would only toggle the focused row
+      e.preventDefault()
+      e.stopPropagation()
+      const ids = rows.slice(b.r1, b.r2 + 1).map((r) => r.__id)
+      const next = new Set(props.selectedRows)
+      const allTicked = ids.every((id) => next.has(id))
+      for (const id of ids) if (allTicked) next.delete(id); else next.add(id)
+      props.onSelectedRowsChange(next)
     }
   }
 
@@ -383,11 +393,8 @@ export function DataTable(props: Props): JSX.Element {
             <span
               className="fk-link"
               title={`Open the referenced row in ${fk.target}`}
-              onMouseDown={(e) => e.stopPropagation()} // don't start a range drag
-              onClick={(e) => {
-                e.stopPropagation()
-                fk.open(row)
-              }}
+              // let the click reach the cell too, so following the link also selects the cell
+              onClick={() => fk.open(row)}
               onDoubleClick={(e) => e.stopPropagation()}
             >
               {renderValue(v)}
