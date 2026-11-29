@@ -258,6 +258,7 @@ export function Workspace({ sid, visible }: { sid: string; visible: boolean }): 
               <span className="kbd">Ctrl+L</span> <span>Add filter line (Ctrl+Shift+L: remove)</span>
             </div>
             <div>
+              <span className="kbd">Ctrl+Shift+/</span> <span>All keyboard shortcuts</span>
               <span className="kbd">Ctrl+] / Ctrl+[</span> <span>Next / previous page</span>
               <span className="kbd">Ctrl+Shift+H</span> <span>Search query history</span>
               <span className="kbd">Ctrl+N</span> <span>New connection</span>

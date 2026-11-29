@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useApp } from './store'
 import { Rail } from './components/Rail'
 import { ConnectionManager, blankConnection } from './components/ConnectionManager'
@@ -8,6 +8,7 @@ import { SettingsModal } from './components/SettingsModal'
 import { Palette } from './components/Palette'
 import { CsvImportModal } from './components/CsvImportModal'
 import { HistorySearch } from './components/HistorySearch'
+import { ShortcutsModal } from './components/ShortcutsModal'
 
 export default function App(): JSX.Element {
   const init = useApp((s) => s.init)
@@ -15,10 +16,15 @@ export default function App(): JSX.Element {
   const activeSid = useApp((s) => s.activeSid)
   const theme = useApp((s) => s.settings.theme)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  const shortcutsRef = useRef(false)
+  shortcutsRef.current = shortcutsOpen
   // which palette is open: Ctrl+P (tables, connections…) or Ctrl+Shift+P (databases)
   const [palette, setPalette] = useState<'default' | 'databases' | null>(null)
   const csvImport = useApp((s) => s.csvImport)
   const historySearch = useApp((s) => s.historySearch)
+  const paletteRef = useRef(palette)
+  paletteRef.current = palette
 
   useEffect(() => {
     init()
@@ -39,6 +45,22 @@ export default function App(): JSX.Element {
         const want = e.shiftKey ? 'databases' : 'default'
         setPalette((p) => (p === want ? null : want))
         return
+      }
+      // Ctrl+Shift+/ (Ctrl+?): list every shortcut (same key again closes it)
+      if (mod && e.shiftKey && !e.altKey && e.code === 'Slash') {
+        if (shortcutsRef.current) {
+          handled()
+          setShortcutsOpen(false)
+          return
+        }
+        // over quick open or history search it takes their place; over any other dialog it does nothing
+        if (!st.prompt && (paletteRef.current || st.historySearch || !document.querySelector('.modal-backdrop'))) {
+          handled()
+          setPalette(null)
+          st.setHistorySearch(false)
+          setShortcutsOpen(true)
+          return
+        }
       }
       // Ctrl+Shift+H: search query history (same key again closes it)
       if (mod && e.shiftKey && !e.altKey && e.code === 'KeyH') {
@@ -105,6 +127,7 @@ export default function App(): JSX.Element {
       <Toasts />
       <PromptModal />
       {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} />}
+      {shortcutsOpen && <ShortcutsModal onClose={() => setShortcutsOpen(false)} />}
       {palette && <Palette key={palette} mode={palette} onClose={() => setPalette(null)} />}
       {historySearch && <HistorySearch onClose={() => useApp.getState().setHistorySearch(false)} />}
       {csvImport && <CsvImportModal key={`${csvImport.sid}:${csvImport.table.schema}.${csvImport.table.name}`} sid={csvImport.sid} table={csvImport.table} onClose={() => useApp.getState().setCsvImport(null)} />}

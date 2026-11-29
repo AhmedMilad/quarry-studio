@@ -157,6 +157,7 @@ Building it yourself (see [Build from source](#build-from-source)) also gives yo
 
 | Shortcut | Action |
 | --- | --- |
+| `Ctrl+Shift+/` | Show every keyboard shortcut in a searchable list |
 | `Ctrl+P` | Quick open: connections when none is active, the server's databases when no database is selected yet, otherwise tables, views, saved queries and connections (`Shift+Enter` opens a table's structure, `Ctrl+Enter` opens it in a new tab) |
 | `Ctrl+Shift+P` | Switch database: the connection's databases (current one first); type to filter, Enter to switch |
 | `Ctrl+Enter` / `Ctrl+Shift+Enter` | Run the current statement or selection / run all |
@@ -170,6 +171,7 @@ Building it yourself (see [Build from source](#build-from-source)) also gives yo
 | `Ctrl+A` | Table tab: select all rows on the page (press again to clear) |
 | `Ctrl+C` / `Ctrl+V` | Copy the selected rows or cell range as TSV / paste into a cell range |
 | Drag / `Shift+Click` / `Shift+Arrows` | Select a range of cells |
+| `Shift+Space` | Tick the rows of the selected cells (again to untick) |
 | Double-click a cell | Edit it (the whole value is selected) |
 | `Ctrl+Shift+N` (while editing) / **NULL** button | Set the cell to NULL (not available for NOT NULL columns) |
 | `Shift+Delete` | Set the selected cell, or every cell in a selected range, to NULL. NOT NULL columns are skipped |
