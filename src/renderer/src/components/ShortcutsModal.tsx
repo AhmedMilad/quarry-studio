@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Keyboard, Search } from 'lucide-react'
 import { Modal } from './Overlays'
 
@@ -84,6 +84,15 @@ export const SHORTCUT_GROUPS: {
 
 /** Ctrl+Shift+/: a searchable list of every shortcut */
 export function ShortcutsModal({ onClose }: { onClose: () => void }): JSX.Element {
+  // give the keyboard back to whatever had it (a grid cell, the SQL editor…) when the list closes
+  const returnFocus = useRef<HTMLElement | null>(document.activeElement as HTMLElement | null)
+  useEffect(
+    () => () => {
+      const el = returnFocus.current
+      if (el?.isConnected) setTimeout(() => el.focus({ preventScroll: true }), 0)
+    },
+    []
+  )
   const [q, setQ] = useState('')
   const groups = useMemo(() => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean)
