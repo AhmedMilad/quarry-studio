@@ -104,6 +104,11 @@ export function Workspace({ sid, visible }: { sid: string; visible: boolean }): 
             handled()
           } else if (runTabCommand(tabId, 'refresh')) handled()
           break
+        case 'BracketRight':
+        case 'BracketLeft':
+          // table tabs: next / previous page (query tabs keep Monaco's indent / outdent)
+          if (!e.shiftKey && runTabCommand(tabId, e.code === 'BracketRight' ? 'nextPage' : 'prevPage')) handled()
+          break
         case 'KeyT':
           handled()
           if (!e.shiftKey) openQueryTab(sid)
@@ -241,6 +246,9 @@ export function Workspace({ sid, visible }: { sid: string; visible: boolean }): 
               <span className="kbd">Delete</span> <span>Mark ticked rows for deletion (Ctrl+S applies)</span>
               <span className="kbd">Ctrl+D</span> <span>Add row (Ctrl+Shift+D: remove new rows, bottom up)</span>
               <span className="kbd">Ctrl+L</span> <span>Add filter line (Ctrl+Shift+L: remove)</span>
+            </div>
+            <div>
+              <span className="kbd">Ctrl+] / Ctrl+[</span> <span>Next / previous page</span>
               <span className="kbd">Ctrl+N</span> <span>New connection</span>
               <span className="kbd">Ctrl+Q</span> <span>Quit Quarry Studio</span>
               <span className="kbd">Ctrl+A</span> <span>Select all rows (Ctrl+C copies them)</span>

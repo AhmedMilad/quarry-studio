@@ -21,6 +21,8 @@ export interface TabCommands {
   addRow?: Handler
   removeNewRow?: Handler
   deleteRows?: Handler
+  nextPage?: Handler
+  prevPage?: Handler
 }
 
 const registry = new Map<string, TabCommands>()

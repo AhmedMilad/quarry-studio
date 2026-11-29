@@ -520,9 +520,20 @@ function TableData({ sid, tab }: { sid: string; tab: TableTabState }): JSX.Eleme
     return true
   }
 
+  const totalPages = data.total !== null ? Math.max(1, Math.ceil(data.total / pageSize)) : null
+  const hasNextPage = totalPages !== null ? page + 1 < totalPages : data.rows.length >= pageSize
+  // Ctrl+] / Ctrl+[: step through pages from the keyboard, landing on the first row of the new page
+  const goToPage = (p: number): void => {
+    if (p < 0 || (p > page && !hasNextPage) || p === page || data.loading) return
+    void guarded(() => {
+      setPage(p)
+      focusFirstRowAfterLoad()
+    })()
+  }
+
   // Ctrl+S applies pending changes, F5 / Ctrl+R refreshes (routed from the Workspace)
-  const cmdRef = useRef({ apply, refresh: guarded(load), pending: pending.total, saving, focusFilter, selectAllRows, copySelected, addFilterLine, removeFilterLine, escape, addRowShortcut, removeLastNewRow, deleteSelectedShortcut })
-  cmdRef.current = { apply, refresh: guarded(load), pending: pending.total, saving, focusFilter, selectAllRows, copySelected, addFilterLine, removeFilterLine, escape, addRowShortcut, removeLastNewRow, deleteSelectedShortcut }
+  const cmdRef = useRef({ apply, refresh: guarded(load), pending: pending.total, saving, focusFilter, selectAllRows, copySelected, addFilterLine, removeFilterLine, escape, addRowShortcut, removeLastNewRow, deleteSelectedShortcut, goToPage, page })
+  cmdRef.current = { apply, refresh: guarded(load), pending: pending.total, saving, focusFilter, selectAllRows, copySelected, addFilterLine, removeFilterLine, escape, addRowShortcut, removeLastNewRow, deleteSelectedShortcut, goToPage, page }
   useEffect(
     () =>
       registerTabCommands(tab.id, {
@@ -547,7 +558,9 @@ function TableData({ sid, tab }: { sid: string; tab: TableTabState }): JSX.Eleme
         removeNewRow: () => cmdRef.current.removeLastNewRow(),
         deleteRows: () => cmdRef.current.deleteSelectedShortcut(),
         addFilter: () => cmdRef.current.addFilterLine(),
-        removeFilter: () => cmdRef.current.removeFilterLine()
+        removeFilter: () => cmdRef.current.removeFilterLine(),
+        nextPage: () => cmdRef.current.goToPage(cmdRef.current.page + 1),
+        prevPage: () => cmdRef.current.goToPage(cmdRef.current.page - 1)
       }),
     [tab.id, toast]
   )
@@ -605,7 +618,6 @@ function TableData({ sid, tab }: { sid: string; tab: TableTabState }): JSX.Eleme
     ])
   }
 
-  const totalPages = data.total !== null ? Math.max(1, Math.ceil(data.total / pageSize)) : null
   const activeFilterCount = applied.filters.length + (applied.where ? 1 : 0)
 
   return (
@@ -733,7 +745,7 @@ function TableData({ sid, tab }: { sid: string; tab: TableTabState }): JSX.Eleme
         <button className="icon-btn" disabled={page === 0} onClick={guarded(() => setPage(0))}>
           <ChevronsLeft size={14} />
         </button>
-        <button className="icon-btn" disabled={page === 0} onClick={guarded(() => setPage(page - 1))}>
+        <button className="icon-btn" disabled={page === 0} title="Previous page (Ctrl+[)" onClick={guarded(() => setPage(page - 1))}>
           <ChevronLeft size={14} />
         </button>
         <span style={{ minWidth: 70, textAlign: 'center' }}>
@@ -742,7 +754,8 @@ function TableData({ sid, tab }: { sid: string; tab: TableTabState }): JSX.Eleme
         </span>
         <button
           className="icon-btn"
-          disabled={totalPages !== null ? page + 1 >= totalPages : data.rows.length < pageSize}
+          disabled={!hasNextPage}
+          title="Next page (Ctrl+])"
           onClick={guarded(() => setPage(page + 1))}
         >
           <ChevronRight size={14} />

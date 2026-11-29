@@ -148,6 +148,7 @@ Building it yourself (see [Build from source](#build-from-source)) also gives yo
 | `Shift+Delete` | Set the selected cell, or every cell in a selected range, to NULL. NOT NULL columns are skipped |
 | `Delete` | Mark the ticked rows for deletion (applied with `Ctrl+S`, undone with `Esc`) |
 | `Ctrl+D` / `Ctrl+Shift+D` | Add a new row / remove unsaved new rows one per press, bottom-up |
+| `Ctrl+]` / `Ctrl+[` | Next / previous page of a table (in the SQL editor they still indent / outdent) |
 | `Ctrl+L` / `Ctrl+Shift+L` | Add a filter line / remove the focused (or last) line |
 | `Ctrl+N` | New connection |
 | `Ctrl+T` / `Ctrl+W` | New query tab / close tab |
