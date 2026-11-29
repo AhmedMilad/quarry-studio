@@ -263,27 +263,26 @@ export abstract class BaseDriver {
     const identity = meta.filter((c) => c.autoIncrement && columns.includes(c.name))
     const intColumns = meta.filter((c) => columns.includes(c.name) && /^(integer|bigint|smallint|int[248]?)$/i.test(c.dataType)).map((c) => c.name)
     await this.transaction(async (exec) => {
-      // SQL Server refuses explicit values for an identity column unless asked (and the setting outlives a rollback)
-      const identityInsert = this.dialect === 'mssql' && identity.length > 0
-      if (identityInsert) await exec(`SET IDENTITY_INSERT ${target} ON`)
-      try {
-        for (let start = 0; start < rows.length; start += perBatch) {
-          const batch = rows.slice(start, start + perBatch)
-          const params: CellValue[] = []
-          const tuples = batch.map((r, k) => {
-            if (r.length !== columns.length) throw new Error(`Row ${start + k + 1}: expected ${columns.length} values, got ${r.length}`)
-            return '(' + r.map((v) => (params.push(v), this.placeholder(params.length))).join(', ') + ')'
-          })
-          try {
-            await exec(`INSERT INTO ${target} (${colSql}) VALUES ${tuples.join(', ')}`, params)
-          } catch (e) {
-            const where = batch.length === 1 ? `row ${start + 1}` : `rows ${start + 1}–${start + batch.length}`
-            throw new Error(`Import failed at ${where}: ${(e as Error).message}`)
-          }
-          onProgress?.(Math.min(rows.length, start + batch.length))
+      // SQL Server refuses explicit values for an identity column unless asked. The driver runs each statement
+      // through sp_executesql, which undoes a SET when it returns, so the switch goes into the INSERT's own batch.
+      const [pre, post] =
+        this.dialect === 'mssql' && identity.length > 0
+          ? [`SET IDENTITY_INSERT ${target} ON; `, `; SET IDENTITY_INSERT ${target} OFF`]
+          : ['', '']
+      for (let start = 0; start < rows.length; start += perBatch) {
+        const batch = rows.slice(start, start + perBatch)
+        const params: CellValue[] = []
+        const tuples = batch.map((r, k) => {
+          if (r.length !== columns.length) throw new Error(`Row ${start + k + 1}: expected ${columns.length} values, got ${r.length}`)
+          return '(' + r.map((v) => (params.push(v), this.placeholder(params.length))).join(', ') + ')'
+        })
+        try {
+          await exec(`${pre}INSERT INTO ${target} (${colSql}) VALUES ${tuples.join(', ')}${post}`, params)
+        } catch (e) {
+          const where = batch.length === 1 ? `row ${start + 1}` : `rows ${start + 1}–${start + batch.length}`
+          throw new Error(`Import failed at ${where}: ${(e as Error).message}`)
         }
-      } finally {
-        if (identityInsert) await exec(`SET IDENTITY_INSERT ${target} OFF`).catch(() => undefined)
+        onProgress?.(Math.min(rows.length, start + batch.length))
       }
       // explicit ids don't advance a PostgreSQL sequence (serial or identity): move it past the highest id so
       // new rows don't collide. Columns without a sequence are skipped by the WHERE.
