@@ -236,6 +236,7 @@ export function Workspace({ sid, visible }: { sid: string; visible: boolean }): 
             <FileCode2 size={40} strokeWidth={1.2} className="faint" />
             <div style={{ fontSize: 15, color: 'var(--text)' }}>No open tabs</div>
             <div className="shortcuts">
+              <span className="kbd">Ctrl+Shift+/</span> <span>All keyboard shortcuts</span>
               <span className="kbd">Ctrl+T</span> <span>New query tab</span>
               <span className="kbd">Ctrl+W</span> <span>Close tab</span>
               <span className="kbd">Ctrl+Shift+T</span> <span>Reopen closed tab</span>
@@ -256,9 +257,6 @@ export function Workspace({ sid, visible }: { sid: string; visible: boolean }): 
               <span className="kbd">Delete</span> <span>Mark ticked rows for deletion (Ctrl+S applies)</span>
               <span className="kbd">Ctrl+D</span> <span>Add row (Ctrl+Shift+D: remove new rows, bottom up)</span>
               <span className="kbd">Ctrl+L</span> <span>Add filter line (Ctrl+Shift+L: remove)</span>
-            </div>
-            <div>
-              <span className="kbd">Ctrl+Shift+/</span> <span>All keyboard shortcuts</span>
               <span className="kbd">Ctrl+] / Ctrl+[</span> <span>Next / previous page</span>
               <span className="kbd">Ctrl+Shift+H</span> <span>Search query history</span>
               <span className="kbd">Ctrl+N</span> <span>New connection</span>

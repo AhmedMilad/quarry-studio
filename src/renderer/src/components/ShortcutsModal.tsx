@@ -117,7 +117,7 @@ export function ShortcutsModal({ onClose }: { onClose: () => void }): JSX.Elemen
         </button>
       }
     >
-      <div className="shortcuts">
+      <div className="shortcuts-modal">
         <div className="shortcuts-search">
           <Search size={13} className="faint" />
           <input autoFocus className="q-input" placeholder="Filter shortcuts…" value={q} onChange={(e) => setQ(e.target.value)} />
